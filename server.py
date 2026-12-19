@@ -14,6 +14,8 @@ DICT = os.path.join(HERE, "dict.json")
 VS = "http://127.0.0.1:3900"
 VS_EXE = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "VoiceStudio", "VoiceStudio.exe")
 PORT = int(os.environ.get("PORT", "5630"))
+VOICE_ID = "cb880062"   # الصوت الوحيد في التطبيق (ملف الصوت داخل VoiceStudio)
+VOICE_NAME = "سلمان"
 SEEDS = ["101", "202", "303", "404", "505", "606"]
 
 # ───────── الأرقام إلى حروف ─────────
@@ -186,51 +188,6 @@ def merge(items):
     return name
 
 
-# ───────── إضافة صوت جديد من عيّنة ─────────
-TMP = os.path.join(OUT, "_samples"); os.makedirs(TMP, exist_ok=True)
-MAX_REF = 18.0   # VoiceStudio يحتاج عيّنة أقل من 20 ثانية مع نصها المطابق
-
-def voice_analyze(b64, filename):
-    import base64
-    tid = uuid.uuid4().hex[:10]
-    raw = os.path.join(TMP, tid + "_raw" + (os.path.splitext(filename or "")[1][:6] or ".bin"))
-    open(raw, "wb").write(base64.b64decode(b64.split(",")[-1]))
-    full = os.path.join(TMP, tid + "_full.wav")
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", raw, "-ac", "1", "-ar", "44100", full], check=True)
-    os.remove(raw)
-    global _whisper
-    with _wlock:
-        if _whisper is None:
-            from faster_whisper import WhisperModel
-            _whisper = WhisperModel("large-v3", device="cpu", compute_type="int8")
-        segs, info = _whisper.transcribe(full, language="ar", word_timestamps=True)
-        words = [w for s in segs for w in s.words]
-    if not words: raise RuntimeError("ما لقيت كلام واضح في التسجيل")
-    total = info.duration
-    keep = [w for w in words if w.end <= MAX_REF] or words[:1]
-    end = min(total, keep[-1].end + 0.25) if len(keep) < len(words) else min(total, MAX_REF + 1.5)
-    ref = os.path.join(TMP, tid + ".wav")
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", full, "-t", f"{end:.2f}", "-af", f"afade=t=out:st={max(0, end - 0.12):.2f}:d=0.12", ref], check=True)
-    os.remove(full)
-    return {"tmp": tid, "text": "".join(w.word for w in keep).strip(), "duration": round(end, 1),
-            "total": round(total, 1), "trimmed": len(keep) < len(words)}
-
-def voice_save(tid, name, text):
-    ref = os.path.join(TMP, os.path.basename(tid) + ".wav")
-    if not os.path.exists(ref): raise RuntimeError("العيّنة غير موجودة، حلّلها من جديد")
-    if not name.strip() or not text.strip(): raise RuntimeError("الاسم ونص العيّنة مطلوبين")
-    with open(ref, "rb") as f:
-        r = requests.post(VS + "/profiles", data={"name": name.strip(), "ref_text": text.strip(), "kind": "clone"},
-                          files={"ref_audio": ("ref.wav", f, "audio/wav")}, timeout=600)
-    if not r.ok: raise RuntimeError(r.text[:300])
-    os.remove(ref)
-    return {"id": r.json()["id"], "name": r.json()["name"]}
-
-def voice_delete(vid):
-    r = requests.delete(VS + "/profiles/" + vid, timeout=30)
-    if not r.ok: raise RuntimeError(r.text[:300])
-    return {"ok": True}
-
 # ───────── الخادم ─────────
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -244,15 +201,8 @@ class H(BaseHTTPRequestHandler):
         p = unquote(urlparse(self.path).path)
         if p == "/": return self._send(200, open(os.path.join(HERE, "index.html"), "rb").read(), "text/html; charset=utf-8")
         if p == "/api/status": return self._send(200, {"voicestudio": vs_ok()})
-        if p == "/api/voices":
-            try:
-                vs = requests.get(VS + "/profiles", timeout=5).json()
-                return self._send(200, [{"id": v["id"], "name": v["name"], "demo": bool(v.get("is_demo"))} for v in vs])
-            except Exception as e: return self._send(503, {"error": "VoiceStudio غير شغال"})
+        if p == "/api/voices": return self._send(200, [{"id": VOICE_ID, "name": VOICE_NAME}])
         if p == "/api/dict": return self._send(200, load_dict())
-        if p.startswith("/sample/"):
-            f = os.path.join(TMP, os.path.basename(p) + ".wav")
-            if os.path.exists(f): return self._send(200, open(f, "rb").read(), "audio/wav")
         if p.startswith("/audio/"):
             f = os.path.join(OUT, os.path.basename(p))
             if os.path.exists(f):
@@ -266,11 +216,8 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/start": return self._send(200, {"voicestudio": vs_start()})
             if p == "/api/prepare": return self._send(200, {"parts": split_text(b.get("text", ""))})
             if p == "/api/generate":
-                return self._send(200, generate(b["text"], b["voice"], float(b.get("speed", 1.0)), int(b.get("tries", 4)), b.get("check", True)))
+                return self._send(200, generate(b["text"], VOICE_ID, float(b.get("speed", 1.0)), int(b.get("tries", 4)), b.get("check", True)))
             if p == "/api/merge": return self._send(200, {"file": merge(b["items"])})
-            if p == "/api/voice/analyze": return self._send(200, voice_analyze(b["audio"], b.get("filename", "")))
-            if p == "/api/voice/save": return self._send(200, voice_save(b["tmp"], b.get("name", ""), b.get("text", "")))
-            if p == "/api/voice/delete": return self._send(200, voice_delete(b["id"]))
             if p == "/api/learn": return self._send(200, {"added": learn(b.get("orig", ""), b.get("edited", ""))})
             if p == "/api/dict":
                 d = load_dict(); k = strip_marks(b.get("word", "").strip()); v = b.get("say", "").strip()

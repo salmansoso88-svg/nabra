@@ -50,34 +50,12 @@
   <div class="card">
     <textarea id="src" placeholder="الصق النص هنا. افصل البارتات بسطر فارغ."></textarea>
     <div class="row">
-      <label>الصوت<select id="voice"></select></label>
+      <label>الصوت<input id="voice" value="سلمان" readonly></label>
       <label>السرعة<input id="speed" type="number" step="0.05" min="0.7" max="1.6" value="1.3"></label>
       <label>أقصى محاولات لكل جملة<input id="tries" type="number" min="1" max="6" value="4"></label>
       <button id="prep">قسّم النص</button>
     </div>
     <div class="note" id="vs"></div>
-  </div>
-
-  <div class="card">
-    <details id="nv">
-      <summary>أضف صوت جديد من عيّنة</summary>
-      <div class="note">ارفع تسجيل واضح بدون موسيقى (يكفي 10 إلى 18 ثانية)، أو سجّل من المايك. «نبرة» تقص العيّنة وتكتب نصها، وأنت تراجع النص قبل الحفظ. الصوت الجديد يقلّد نبرة العيّنة نفسها.</div>
-      <div class="row">
-        <label>اسم الصوت<input id="nvname" placeholder="مثلاً: صوتي الهادئ"></label>
-        <label>ملف التسجيل<input id="nvfile" type="file" accept="audio/*,video/*"></label>
-        <button class="ghost" id="nvrec">سجّل من المايك</button>
-      </div>
-      <div class="row"><label class="note" style="flex:3"><input type="checkbox" id="nvok" style="width:auto"> هذا صوتي، أو صوت شخص أذن لي باستخدامه</label>
-        <button id="nvan" disabled>حلّل العيّنة</button></div>
-      <div id="nvstep2" hidden>
-        <div class="tools"><audio id="nvaudio" controls></audio><span class="badge" id="nvinfo"></span></div>
-        <div class="note">راجع النص: لازم يطابق اللي ينقال في العيّنة كلمة كلمة.</div>
-        <textarea id="nvtext" style="min-height:70px"></textarea>
-        <div class="row"><button id="nvsave">احفظ الصوت</button></div>
-      </div>
-      <div class="note" id="nvmsg"></div>
-      <div class="dict" id="vlist"></div>
-    </details>
   </div>
 
   <div id="parts"></div>
@@ -114,14 +92,11 @@ const msg=t=>$("#msg").textContent=t;
 async function boot(){
   const st=await api("/api/status");
   if(!st.voicestudio){ $("#vs").textContent="أشغّل VoiceStudio…"; await api("/api/start",{}); }
-  try{
-    const vs=await loadVoices();
-    $("#vs").textContent="VoiceStudio شغال · "+vs.length+" أصوات";
-  }catch(e){ $("#vs").textContent="VoiceStudio غير شغال. افتحه ثم حدّث الصفحة."; }
+  const ok=(await api("/api/status")).voicestudio;
+  $("#vs").textContent=ok?"VoiceStudio شغال":"VoiceStudio غير شغال. افتحه ثم حدّث الصفحة.";
   drawDict(await api("/api/dict"));
   $("#src").value=localStorage.src||"";
 }
-$("#voice").onchange=e=>localStorage.voice=e.target.value;
 $("#src").oninput=e=>localStorage.src=e.target.value;
 
 $("#prep").onclick=async()=>{
@@ -162,7 +137,7 @@ async function run(s){
   const el=s.el, b=el.querySelector(".gen"), st=el.querySelector(".st");
   b.disabled=true; st.className="badge st"; st.textContent="يولّد ويفحص…";
   try{
-    const r=await api("/api/generate",{text:el.querySelector("textarea").value,voice:$("#voice").value,speed:+$("#speed").value,tries:+$("#tries").value});
+    const r=await api("/api/generate",{text:el.querySelector("textarea").value,speed:+$("#speed").value,tries:+$("#tries").value});
     s.file=r.file; const a=el.querySelector("audio"); a.src="/audio/"+r.file; a.hidden=false;
     const k=r.score>=0.99?"ok":r.score>=0.85?"warn":"bad";
     el.className="sent "+k; st.className="badge st "+k;
@@ -190,47 +165,6 @@ function drawDict(d){ const box=$("#dict"); box.innerHTML="";
     const b=document.createElement("button"); b.className="ghost sm"; b.textContent="حذف";
     b.onclick=async()=>drawDict(await api("/api/dict",{word:k,say:""})); box.appendChild(b); }); }
 $("#dadd").onclick=async()=>{ drawDict(await api("/api/dict",{word:$("#dw").value,say:$("#ds").value})); $("#dw").value=$("#ds").value=""; };
-// ───── إضافة صوت جديد ─────
-let nvBlob=null, nvTmp=null, rec=null;
-const nvmsg=t=>$("#nvmsg").textContent=t;
-const nvReady=()=>$("#nvan").disabled=!(nvBlob&&$("#nvok").checked);
-$("#nvfile").onchange=e=>{ nvBlob=e.target.files[0]||null; nvReady(); };
-$("#nvok").onchange=nvReady;
-$("#nvrec").onclick=async()=>{
-  if(rec){ rec.stop(); return; }
-  try{ const st=await navigator.mediaDevices.getUserMedia({audio:true}); const chunks=[];
-    rec=new MediaRecorder(st); rec.ondataavailable=e=>chunks.push(e.data);
-    rec.onstop=()=>{ st.getTracks().forEach(t=>t.stop()); nvBlob=new File(chunks,"mic.webm"); rec=null;
-      $("#nvrec").textContent="سجّل من المايك"; nvmsg("انحفظ التسجيل، اضغط «حلّل العيّنة»."); nvReady(); };
-    rec.start(); $("#nvrec").textContent="أوقف التسجيل"; nvmsg("يسجّل… تكلم 10 إلى 18 ثانية ثم أوقف.");
-  }catch(e){ nvmsg("ما قدرت أفتح المايك: "+e.message); }
-};
-$("#nvan").onclick=async()=>{
-  $("#nvan").disabled=true; nvmsg("يحلّل العيّنة ويكتب نصها… (قد ياخذ دقيقة أول مرة)");
-  try{ const audio=await new Promise((ok,no)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=no; r.readAsDataURL(nvBlob); });
-    const r=await api("/api/voice/analyze",{audio,filename:nvBlob.name}); nvTmp=r.tmp;
-    $("#nvaudio").src="/sample/"+r.tmp; $("#nvtext").value=r.text; $("#nvstep2").hidden=false;
-    $("#nvinfo").textContent=r.duration+" ث"+(r.trimmed?" · مقصوصة من "+r.total+" ث":""); nvmsg("");
-  }catch(e){ nvmsg("فشل التحليل: "+e.message); }
-  nvReady();
-};
-$("#nvsave").onclick=async()=>{
-  try{ const r=await api("/api/voice/save",{tmp:nvTmp,name:$("#nvname").value,text:$("#nvtext").value});
-    localStorage.voice=r.id; await loadVoices(); $("#nvstep2").hidden=true; nvTmp=null;
-    nvmsg("انحفظ الصوت «"+r.name+"» وصار مختار للتوليد.");
-  }catch(e){ nvmsg("فشل الحفظ: "+e.message); }
-};
-async function loadVoices(){
-  const vs=await api("/api/voices");
-  $("#voice").innerHTML=vs.map(v=>`<option value="${v.id}">${v.name}</option>`).join("");
-  const last=localStorage.voice; if(last&&vs.some(v=>v.id===last)) $("#voice").value=last;
-  const box=$("#vlist"); box.innerHTML="";
-  vs.filter(v=>!v.demo).forEach(v=>{ box.insertAdjacentHTML("beforeend",`<span>${v.name}</span><span class="note">${v.id}</span>`);
-    const b=document.createElement("button"); b.className="ghost sm"; b.textContent="حذف";
-    b.onclick=async()=>{ if(!confirm("حذف الصوت «"+v.name+"»؟")) return; await api("/api/voice/delete",{id:v.id}); loadVoices(); };
-    box.appendChild(b); });
-  return vs;
-}
 boot();
 </script>
 </body>
