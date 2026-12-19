@@ -14,8 +14,9 @@ DICT = os.path.join(HERE, "dict.json")
 VS = "http://127.0.0.1:3900"
 VS_EXE = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "VoiceStudio", "VoiceStudio.exe")
 PORT = int(os.environ.get("PORT", "5630"))
-VOICE_ID = "cb880062"   # الصوت الوحيد في التطبيق (ملف الصوت داخل VoiceStudio)
-VOICE_NAME = "سلمان"
+VOICE_NAME = "سلمان"   # الصوت الوحيد في التطبيق
+VOICE_DIR = os.path.join(HERE, "voice")   # ref.wav + ref.txt (خاصة، لا تُرفع للمستودع العام)
+_voice_id = None
 SITE = "https://salmansoso88-svg.github.io"   # عنوان الواجهة المنشورة
 SEEDS = ["101", "202", "303", "404", "505", "606"]
 
@@ -148,6 +149,21 @@ def vs_start():
         if vs_ok(): return True
     return False
 
+def voice_id():
+    """يرجع معرّف صوت «سلمان» في VoiceStudio، وينشئه من العيّنة المرفقة إذا ما كان موجود."""
+    global _voice_id
+    if _voice_id: return _voice_id
+    for v in requests.get(VS + "/profiles", timeout=10).json():
+        if v["name"] == VOICE_NAME: _voice_id = v["id"]; return _voice_id
+    wav, txt = os.path.join(VOICE_DIR, "ref.wav"), os.path.join(VOICE_DIR, "ref.txt")
+    if not (os.path.exists(wav) and os.path.exists(txt)):
+        raise RuntimeError("الصوت «%s» غير موجود في VoiceStudio ولا توجد عيّنة في مجلد voice" % VOICE_NAME)
+    with open(wav, "rb") as f:
+        r = requests.post(VS + "/profiles", data={"name": VOICE_NAME, "ref_text": open(txt, encoding="utf-8").read().strip(), "kind": "clone"},
+                          files={"ref_audio": ("ref.wav", f, "audio/wav")}, timeout=600)
+    if not r.ok: raise RuntimeError(r.text[:300])
+    _voice_id = r.json()["id"]; return _voice_id
+
 def generate(text, voice, speed, tries, check=True):
     best = None; log = []
     for seed in SEEDS[:max(1, tries)]:
@@ -211,8 +227,8 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         p = unquote(urlparse(self.path).path)
         if p == "/": return self._send(200, open(os.path.join(HERE, "index.html"), "rb").read(), "text/html; charset=utf-8")
-        if p == "/api/status": return self._send(200, {"voicestudio": vs_ok()})
-        if p == "/api/voices": return self._send(200, [{"id": VOICE_ID, "name": VOICE_NAME}])
+        if p == "/api/status": return self._send(200, {"engine": vs_ok()})
+        if p == "/api/voices": return self._send(200, [{"name": VOICE_NAME}])
         if p == "/api/dict": return self._send(200, load_dict())
         if p.startswith("/audio/"):
             f = os.path.join(OUT, os.path.basename(p))
@@ -224,10 +240,10 @@ class H(BaseHTTPRequestHandler):
         p = urlparse(self.path).path
         try:
             n = int(self.headers.get("Content-Length", 0)); b = json.loads(self.rfile.read(n) or b"{}")
-            if p == "/api/start": return self._send(200, {"voicestudio": vs_start()})
+            if p == "/api/start": return self._send(200, {"engine": vs_start()})
             if p == "/api/prepare": return self._send(200, {"parts": split_text(b.get("text", ""))})
             if p == "/api/generate":
-                return self._send(200, generate(b["text"], VOICE_ID, float(b.get("speed", 1.0)), int(b.get("tries", 4)), b.get("check", True)))
+                return self._send(200, generate(b["text"], voice_id(), float(b.get("speed", 1.0)), int(b.get("tries", 4)), b.get("check", True)))
             if p == "/api/merge": return self._send(200, {"file": merge(b["items"])})
             if p == "/api/learn": return self._send(200, {"added": learn(b.get("orig", ""), b.get("edited", ""))})
             if p == "/api/dict":

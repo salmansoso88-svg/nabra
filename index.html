@@ -94,9 +94,9 @@ async function boot(){
   let st;
   try{ st=await api("/api/status"); }
   catch(e){ $("#vs").innerHTML="<b>التطبيق غير متصل.</b> «نبرة» تشتغل على جهازك: شغّل الخادم (python -X utf8 server.py) ثم حدّث الصفحة."; $("#prep").disabled=true; return; }
-  if(!st.voicestudio){ $("#vs").textContent="أشغّل VoiceStudio…"; await api("/api/start",{}); }
-  const ok=(await api("/api/status")).voicestudio;
-  $("#vs").textContent=ok?"VoiceStudio شغال":"VoiceStudio غير شغال. افتحه ثم حدّث الصفحة.";
+  if(!st.engine){ $("#vs").textContent="أشغّل محرك الصوت…"; await api("/api/start",{}); }
+  const ok=(await api("/api/status")).engine;
+  $("#vs").textContent=ok?"محرك الصوت شغال":"محرك الصوت غير شغال. افتحه ثم حدّث الصفحة.";
   drawDict(await api("/api/dict"));
   $("#src").value=localStorage.src||"";
 }
