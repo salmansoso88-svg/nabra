@@ -16,6 +16,7 @@ VS_EXE = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "VoiceStud
 PORT = int(os.environ.get("PORT", "5630"))
 VOICE_ID = "cb880062"   # الصوت الوحيد في التطبيق (ملف الصوت داخل VoiceStudio)
 VOICE_NAME = "سلمان"
+SITE = "https://salmansoso88-svg.github.io"   # عنوان الواجهة المنشورة
 SEEDS = ["101", "202", "303", "404", "505", "606"]
 
 # ───────── الأرقام إلى حروف ─────────
@@ -194,8 +195,18 @@ class H(BaseHTTPRequestHandler):
     def _send(self, code, body, ctype="application/json; charset=utf-8"):
         if not isinstance(body, bytes): body = json.dumps(body, ensure_ascii=False).encode("utf-8")
         self.send_response(code); self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body))); self.send_header("Cache-Control", "no-store"); self.end_headers()
+        self.send_header("Content-Length", str(len(body))); self.send_header("Cache-Control", "no-store"); self._cors(); self.end_headers()
         self.wfile.write(body)
+
+    def _cors(self):
+        # الواجهة المنشورة على GitHub Pages تكلّم هذا الخادم المحلي؛ نسمح لها هي فقط
+        if self.headers.get("Origin") == SITE:
+            self.send_header("Access-Control-Allow-Origin", SITE); self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+
+    def do_OPTIONS(self):
+        self.send_response(204); self._cors(); self.send_header("Content-Length", "0"); self.end_headers()
 
     def do_GET(self):
         p = unquote(urlparse(self.path).path)
