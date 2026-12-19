@@ -144,7 +144,7 @@ def vs_ok():
 def vs_start():
     if vs_ok(): return True
     if os.path.exists(VS_EXE): subprocess.Popen([VS_EXE], close_fds=True)
-    for _ in range(40):
+    for _ in range(150):   # أول تشغيل للمحرك على جهاز جديد ياخذ وقت
         time.sleep(2)
         if vs_ok(): return True
     return False
