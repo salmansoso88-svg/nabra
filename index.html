@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نبرة</title>
+<style>
+  :root{--bg:#0e0f12;--card:#17191e;--line:#262a32;--ink:#eceef2;--dim:#8d94a3;--acc:#d9a441;--ok:#4fbf8b;--bad:#e06a5b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Segoe UI",Tahoma,sans-serif}
+  .wrap{max-width:980px;margin:0 auto;padding:28px 18px 120px}
+  h1{font-size:26px;margin:0 0 2px} .sub{color:var(--dim);font-size:14px;margin-bottom:22px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
+  textarea,select,input{width:100%;background:#0f1114;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit}
+  textarea:focus,select:focus,input:focus{outline:2px solid var(--acc);outline-offset:1px}
+  #src{min-height:170px;resize:vertical}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-top:12px}
+  .row label{flex:1;min-width:150px;font-size:13px;color:var(--dim)}
+  button{background:var(--acc);color:#15120a;border:0;border-radius:10px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer}
+  button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:400}
+  button.sm{padding:6px 12px;font-size:14px}
+  button:disabled{opacity:.45;cursor:default}
+  .part{margin-top:8px}
+  .part h2{font-size:15px;color:var(--acc);margin:18px 0 8px;display:flex;justify-content:space-between;align-items:center}
+  .sent{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px;background:#121418}
+  .sent.ok{border-color:#2b6a50}.sent.warn{border-color:#7a5a24}.sent.bad{border-color:#7a3a33}
+  .sent textarea{min-height:56px;resize:vertical;font-size:17px}
+  .tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+  .tools audio{height:34px;flex:1;min-width:200px}
+  .gap{width:86px;padding:6px 8px;font-size:14px}
+  .note{font-size:13px;color:var(--dim);margin-top:6px}
+  .note b{color:var(--ink);font-weight:500}
+  .badge{font-size:12px;border-radius:999px;padding:2px 10px;border:1px solid var(--line);color:var(--dim)}
+  .badge.ok{color:var(--ok);border-color:#2b6a50}.badge.warn{color:var(--acc);border-color:#7a5a24}.badge.bad{color:var(--bad);border-color:#7a3a33}
+  .bar{position:fixed;inset:auto 0 0 0;background:#111317ee;border-top:1px solid var(--line);backdrop-filter:blur(8px)}
+  .bar .in{max-width:980px;margin:0 auto;padding:12px 18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .bar audio{height:36px;flex:1;min-width:220px}
+  #msg{color:var(--dim);font-size:14px;flex:1;min-width:160px}
+  details summary{cursor:pointer;color:var(--dim)}
+  .dict{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin-top:10px;align-items:center}
+  .dict span{padding:4px 2px}
+  @media (max-width:600px){.dict{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 id="title">نبرة</h1>
+  <div class="sub">الصق النص، اختر الصوت، وولّد جملة جملة. كل جملة تُفحص آلياً قبل ما تسمعها.</div>
+
+  <div class="card">
+    <textarea id="src" placeholder="الصق النص هنا. افصل البارتات بسطر فارغ."></textarea>
+    <div class="row">
+      <label>الصوت<select id="voice"></select></label>
+      <label>السرعة<input id="speed" type="number" step="0.05" min="0.7" max="1.6" value="1.3"></label>
+      <label>أقصى محاولات لكل جملة<input id="tries" type="number" min="1" max="6" value="4"></label>
+      <button id="prep">قسّم النص</button>
+    </div>
+    <div class="note" id="vs"></div>
+  </div>
+
+  <div class="card">
+    <details id="nv">
+      <summary>أضف صوت جديد من عيّنة</summary>
+      <div class="note">ارفع تسجيل واضح بدون موسيقى (يكفي 10 إلى 18 ثانية)، أو سجّل من المايك. «نبرة» تقص العيّنة وتكتب نصها، وأنت تراجع النص قبل الحفظ. الصوت الجديد يقلّد نبرة العيّنة نفسها.</div>
+      <div class="row">
+        <label>اسم الصوت<input id="nvname" placeholder="مثلاً: صوتي الهادئ"></label>
+        <label>ملف التسجيل<input id="nvfile" type="file" accept="audio/*,video/*"></label>
+        <button class="ghost" id="nvrec">سجّل من المايك</button>
+      </div>
+      <div class="row"><label class="note" style="flex:3"><input type="checkbox" id="nvok" style="width:auto"> هذا صوتي، أو صوت شخص أذن لي باستخدامه</label>
+        <button id="nvan" disabled>حلّل العيّنة</button></div>
+      <div id="nvstep2" hidden>
+        <div class="tools"><audio id="nvaudio" controls></audio><span class="badge" id="nvinfo"></span></div>
+        <div class="note">راجع النص: لازم يطابق اللي ينقال في العيّنة كلمة كلمة.</div>
+        <textarea id="nvtext" style="min-height:70px"></textarea>
+        <div class="row"><button id="nvsave">احفظ الصوت</button></div>
+      </div>
+      <div class="note" id="nvmsg"></div>
+      <div class="dict" id="vlist"></div>
+    </details>
+  </div>
+
+  <div id="parts"></div>
+
+  <div class="card">
+    <details>
+      <summary>قاموس النطق (يتعلم من تصحيحاتك)</summary>
+      <div class="note">لما تعدّل تشكيل كلمة في جملة ثم تعتمدها، تنحفظ هنا وتُطبَّق تلقائياً على أي نص جديد.</div>
+      <div class="row">
+        <label>الكلمة<input id="dw" placeholder="لوائح"></label>
+        <label>تُكتب للمولّد<input id="ds" placeholder="لَوائِح"></label>
+        <button class="sm" id="dadd">أضف</button>
+      </div>
+      <div class="dict" id="dict"></div>
+    </details>
+  </div>
+</div>
+
+<div class="bar"><div class="in">
+  <button id="all" disabled>ولّد الكل</button>
+  <button id="merge" class="ghost" disabled>ادمج المعتمد</button>
+  <span id="msg"></span>
+  <audio id="final" controls hidden></audio>
+  <a id="dl" class="badge" hidden download>تحميل MP3</a>
+</div></div>
+
+<script>
+const $=s=>document.querySelector(s), api=async(p,b)=>{
+  const r=await fetch(p,b?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}:undefined);
+  const j=await r.json(); if(!r.ok) throw new Error(j.error||"خطأ"); return j;};
+let S=[]; // [{partIndex, orig, el, file, approved}]
+const msg=t=>$("#msg").textContent=t;
+
+async function boot(){
+  const st=await api("/api/status");
+  if(!st.voicestudio){ $("#vs").textContent="أشغّل VoiceStudio…"; await api("/api/start",{}); }
+  try{
+    const vs=await loadVoices();
+    $("#vs").textContent="VoiceStudio شغال · "+vs.length+" أصوات";
+  }catch(e){ $("#vs").textContent="VoiceStudio غير شغال. افتحه ثم حدّث الصفحة."; }
+  drawDict(await api("/api/dict"));
+  $("#src").value=localStorage.src||"";
+}
+$("#voice").onchange=e=>localStorage.voice=e.target.value;
+$("#src").oninput=e=>localStorage.src=e.target.value;
+
+$("#prep").onclick=async()=>{
+  const {parts}=await api("/api/prepare",{text:$("#src").value});
+  const box=$("#parts"); box.innerHTML=""; S=[];
+  parts.forEach((sents,pi)=>{
+    const p=document.createElement("div"); p.className="part";
+    p.innerHTML=`<h2><span>البارت ${pi+1}</span><button class="ghost sm">ولّد البارت</button></h2>`;
+    p.querySelector("button").onclick=()=>runMany(S.filter(s=>s.pi===pi));
+    sents.forEach((t,si)=>{
+      const el=document.createElement("div"); el.className="sent";
+      el.innerHTML=`<textarea></textarea>
+        <div class="tools">
+          <button class="sm gen">ولّد</button>
+          <audio controls hidden></audio>
+          <span class="badge st">لم يُولَّد</span>
+          <label class="note">سكتة بعدها (مللي ثانية) <input class="gap" type="number" min="0" step="50" value="${si===sents.length-1?550:250}"></label>
+          <label class="note"><input type="checkbox" class="apv" style="width:auto"> معتمد</label>
+        </div><div class="note heard"></div>`;
+      el.querySelector("textarea").value=t;
+      const s={pi,orig:t,el,file:null};
+      el.querySelector(".gen").onclick=()=>run(s);
+      el.querySelector(".apv").onchange=async e=>{
+        if(e.target.checked){ const ed=el.querySelector("textarea").value;
+          if(ed!==s.orig){ const {added}=await api("/api/learn",{orig:s.orig,edited:ed});
+            if(added.length){ msg("انحفظ في القاموس: "+added.map(a=>a[1]).join("، ")); drawDict(await api("/api/dict")); } s.orig=ed; } }
+        sync(); };
+      S.push(s); p.appendChild(el);
+    });
+    box.appendChild(p);
+  });
+  sync(); msg(S.length+" جملة في "+parts.length+" بارت");
+};
+
+function sync(){ $("#all").disabled=!S.length; $("#merge").disabled=!S.some(s=>s.file&&s.el.querySelector(".apv").checked); }
+
+async function run(s){
+  const el=s.el, b=el.querySelector(".gen"), st=el.querySelector(".st");
+  b.disabled=true; st.className="badge st"; st.textContent="يولّد ويفحص…";
+  try{
+    const r=await api("/api/generate",{text:el.querySelector("textarea").value,voice:$("#voice").value,speed:+$("#speed").value,tries:+$("#tries").value});
+    s.file=r.file; const a=el.querySelector("audio"); a.src="/audio/"+r.file; a.hidden=false;
+    const k=r.score>=0.99?"ok":r.score>=0.85?"warn":"bad";
+    el.className="sent "+k; st.className="badge st "+k;
+    st.textContent=(k==="ok"?"مطابق":k==="warn"?"راجعها بالسمع":"فيها خطأ")+" · "+r.duration.toFixed(1)+" ث · "+r.tries.length+" محاولة";
+    el.querySelector(".heard").innerHTML=k==="ok"?"":"<b>اللي انسمع:</b> "+r.heard;
+    el.querySelector(".apv").checked=false;
+  }catch(e){ st.className="badge st bad"; st.textContent="فشل: "+e.message; }
+  b.disabled=false; sync();
+}
+async function runMany(list){ $("#all").disabled=true; let i=0;
+  for(const s of list){ msg("يولّد "+(++i)+" من "+list.length); await run(s); }
+  msg("خلص التوليد. اسمع واعتمد."); sync(); }
+$("#all").onclick=()=>runMany(S);
+
+$("#merge").onclick=async()=>{
+  const items=S.filter(s=>s.file&&s.el.querySelector(".apv").checked).map(s=>({file:s.file,gap_ms:+s.el.querySelector(".gap").value}));
+  msg("يدمج "+items.length+" جملة…");
+  try{ const {file}=await api("/api/merge",{items}); const a=$("#final"); a.src="/audio/"+encodeURIComponent(file); a.hidden=false;
+    const d=$("#dl"); d.href=a.src; d.hidden=false; d.download=file; msg("جاهز: "+file); }
+  catch(e){ msg("فشل الدمج: "+e.message); }
+};
+
+function drawDict(d){ const box=$("#dict"); box.innerHTML="";
+  Object.entries(d).forEach(([k,v])=>{ box.insertAdjacentHTML("beforeend",`<span>${k}</span><span>${v}</span>`);
+    const b=document.createElement("button"); b.className="ghost sm"; b.textContent="حذف";
+    b.onclick=async()=>drawDict(await api("/api/dict",{word:k,say:""})); box.appendChild(b); }); }
+$("#dadd").onclick=async()=>{ drawDict(await api("/api/dict",{word:$("#dw").value,say:$("#ds").value})); $("#dw").value=$("#ds").value=""; };
+// ───── إضافة صوت جديد ─────
+let nvBlob=null, nvTmp=null, rec=null;
+const nvmsg=t=>$("#nvmsg").textContent=t;
+const nvReady=()=>$("#nvan").disabled=!(nvBlob&&$("#nvok").checked);
+$("#nvfile").onchange=e=>{ nvBlob=e.target.files[0]||null; nvReady(); };
+$("#nvok").onchange=nvReady;
+$("#nvrec").onclick=async()=>{
+  if(rec){ rec.stop(); return; }
+  try{ const st=await navigator.mediaDevices.getUserMedia({audio:true}); const chunks=[];
+    rec=new MediaRecorder(st); rec.ondataavailable=e=>chunks.push(e.data);
+    rec.onstop=()=>{ st.getTracks().forEach(t=>t.stop()); nvBlob=new File(chunks,"mic.webm"); rec=null;
+      $("#nvrec").textContent="سجّل من المايك"; nvmsg("انحفظ التسجيل، اضغط «حلّل العيّنة»."); nvReady(); };
+    rec.start(); $("#nvrec").textContent="أوقف التسجيل"; nvmsg("يسجّل… تكلم 10 إلى 18 ثانية ثم أوقف.");
+  }catch(e){ nvmsg("ما قدرت أفتح المايك: "+e.message); }
+};
+$("#nvan").onclick=async()=>{
+  $("#nvan").disabled=true; nvmsg("يحلّل العيّنة ويكتب نصها… (قد ياخذ دقيقة أول مرة)");
+  try{ const audio=await new Promise((ok,no)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=no; r.readAsDataURL(nvBlob); });
+    const r=await api("/api/voice/analyze",{audio,filename:nvBlob.name}); nvTmp=r.tmp;
+    $("#nvaudio").src="/sample/"+r.tmp; $("#nvtext").value=r.text; $("#nvstep2").hidden=false;
+    $("#nvinfo").textContent=r.duration+" ث"+(r.trimmed?" · مقصوصة من "+r.total+" ث":""); nvmsg("");
+  }catch(e){ nvmsg("فشل التحليل: "+e.message); }
+  nvReady();
+};
+$("#nvsave").onclick=async()=>{
+  try{ const r=await api("/api/voice/save",{tmp:nvTmp,name:$("#nvname").value,text:$("#nvtext").value});
+    localStorage.voice=r.id; await loadVoices(); $("#nvstep2").hidden=true; nvTmp=null;
+    nvmsg("انحفظ الصوت «"+r.name+"» وصار مختار للتوليد.");
+  }catch(e){ nvmsg("فشل الحفظ: "+e.message); }
+};
+async function loadVoices(){
+  const vs=await api("/api/voices");
+  $("#voice").innerHTML=vs.map(v=>`<option value="${v.id}">${v.name}</option>`).join("");
+  const last=localStorage.voice; if(last&&vs.some(v=>v.id===last)) $("#voice").value=last;
+  const box=$("#vlist"); box.innerHTML="";
+  vs.filter(v=>!v.demo).forEach(v=>{ box.insertAdjacentHTML("beforeend",`<span>${v.name}</span><span class="note">${v.id}</span>`);
+    const b=document.createElement("button"); b.className="ghost sm"; b.textContent="حذف";
+    b.onclick=async()=>{ if(!confirm("حذف الصوت «"+v.name+"»؟")) return; await api("/api/voice/delete",{id:v.id}); loadVoices(); };
+    box.appendChild(b); });
+  return vs;
+}
+boot();
+</script>
+</body>
+</html>
